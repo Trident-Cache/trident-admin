@@ -418,6 +418,9 @@ export class TridentClient {
     const body: Record<string, unknown> = {
       urls: options.urls,
     };
+    if (options.host) {
+      body.host = options.host;
+    }
     if (!options.soft) {
       body.mode = 'hard';
     }

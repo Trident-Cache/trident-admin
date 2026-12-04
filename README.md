@@ -1,4 +1,4 @@
-# Trident Admin 1.8.2
+# Trident Admin 1.9.0
 
 The web admin panel for the [Trident HTTP cache](https://trident-cache.com):
 cache statistics, purge (URL, tag, pattern, host, vary), cached entries and tags,
@@ -12,7 +12,7 @@ docker run -d --name trident-admin \
   -p 127.0.0.1:4001:4001 \
   -e TRIDENT_ADMIN_URL=http://trident:9301 \
   -e TRIDENT_AUTH_TOKEN=... \
-  docker.trident-cache.com/trident-admin:1.8.2
+  docker.trident-cache.com/trident-admin:1.9.0
 ```
 
 The panel has no login of its own: anyone who can reach its port can purge the

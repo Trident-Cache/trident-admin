@@ -139,9 +139,14 @@ export interface ErrorStatsResponse {
 // =============================================================================
 
 export interface PurgeByUrlOptions {
-  /** URL path to purge (e.g., '/products/123') */
+  /**
+   * The full URL, or a path with `host` (e.g. '/products/123'). Trident keys
+   * pages by host: from 1.9.0 a path with no host is purged under the one
+   * host the proxy's configuration names, or refused with 400
+   * `HOST_REQUIRED`.
+   */
   url: string;
-  /** Optional host header */
+  /** The site a path belongs to */
   host?: string;
   /** HTTP method (default: GET) */
   method?: string;
@@ -150,8 +155,14 @@ export interface PurgeByUrlOptions {
 }
 
 export interface PurgeByUrlsOptions {
-  /** URLs to purge */
+  /**
+   * Full URLs, or paths with `host`. Trident keys pages by host: from 1.9.0
+   * a path with no host is purged under the one host the proxy's
+   * configuration names, or refused with 400 `HOST_REQUIRED`.
+   */
   urls: string[];
+  /** The site the paths belong to */
+  host?: string;
   /** Soft purge (mark stale) instead of hard delete */
   soft?: boolean;
 }

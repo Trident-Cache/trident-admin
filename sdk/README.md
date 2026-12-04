@@ -495,6 +495,11 @@ import type {
 } from '@trident-cache/sdk';
 ```
 
+## Building
+
+The package runs on Node.js 18 or later. Building it from source (`npm run
+build`, which runs tsup 9) needs Node.js 22.18+ or 24.11+.
+
 ## License
 
 MIT © [qoliber](https://qoliber.com)
