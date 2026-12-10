@@ -1,6 +1,6 @@
 {
   "name": "@trident-cache/admin",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "private": true,
   "license": "MIT",
   "description": "Trident Cache Admin Dashboard - Full-featured admin panel for Trident HTTP Cache",
