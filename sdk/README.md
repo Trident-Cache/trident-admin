@@ -76,7 +76,7 @@ const app = express();
 app.use(tridentMiddleware({
   defaultTtl: 3600,           // 1 hour default
   defaultSwr: 86400,          // 24h stale-while-revalidate
-  skipAuthenticated: true,    // Private cache for logged-in users
+  skipAuthenticated: true,    // `private` for a request with cookies or credentials
 }));
 
 // Per-route configuration
@@ -90,12 +90,47 @@ app.get('/static/*', cacheTTL(31536000), (req, res) => {
   // Served with 1-year cache
 });
 
+// A page that is the same for everyone, cookies or not
+app.get('/pricing', (req, res) => {
+  res.setPublic();
+  res.render('pricing');
+});
+
 // Disable caching for specific routes
 app.post('/api/*', (req, res, next) => {
   res.setNoCache();
   next();
 });
 ```
+
+#### Who a response is marked `public` for
+
+`public, s-maxage` tells Trident, and every cache between it and the browser, to hand
+the response to the next visitor. The middleware cannot know whether a route's response
+was made for one visitor, so it decides from the request:
+
+- A GET or HEAD request that carries nothing identifying gets
+  `public, max-age, s-maxage, stale-while-revalidate` and `Surrogate-Control`.
+- A request that identified its sender gets `private, max-age`. That is a request with
+  an `Authorization` header, with any cookie, or with `req.user`, `req.session`,
+  `req.auth` or a true `req.isAuthenticated()`. Until the SDK that ships with Trident
+  1.9.2 only `req.user`, `req.session` and a cookie named `session` counted: an app that kept its JWT in a
+  `token` cookie, or took a bearer token, had its per-user responses marked `public`.
+- `res.setPublic()` in a route says the response is the same for everyone, and makes it
+  `public` whatever the request carried. Use it for pages visitors reach with analytics
+  or consent cookies. `res.setPrivate()` wins over it.
+- A response that sets a cookie is `private`, also after `setPublic()`.
+- POST, PUT, PATCH and DELETE responses get no cache headers, unless the route called
+  `setNoCache()`.
+- A `Cache-Control` the route set itself is never changed.
+
+`skipAuthenticated: false` turns the second rule off: the request is not looked at and
+every GET response is `public` unless the route says otherwise. Set it only when every
+route that personalises calls `setPrivate()` or `setNoCache()`.
+
+With Trident's defaults a request with cookies or `Authorization` bypasses the cache
+anyway. The header matters once `[cache.key] cache_with_cookies` or
+`cache_with_authorization` is on, and to browsers and CDNs in every setup.
 
 ## Durable purges: `@trident-cache/sdk/delivery` (Node.js)
 
@@ -327,7 +362,7 @@ app.use(tridentMiddleware({
   defaultTtl?: number;           // Default cache TTL (default: 3600)
   defaultSwr?: number;           // Default SWR (default: 86400)
   defaultTags?: string[];        // Tags added to all responses
-  skipAuthenticated?: boolean;   // Private cache for auth users (default: true)
+  skipAuthenticated?: boolean;   // `private` for a request with cookies or credentials (default: true)
   shouldCache?: (req) => boolean;  // Custom cacheability check
   generateTags?: (req) => string[]; // Generate tags from request
 }));
@@ -343,6 +378,7 @@ app.get('/example', (req, res) => {
   res.setSWR(172800);         // Override SWR
   res.addTags('tag1', 'tag2'); // Add cache tags
   res.setPrivate();           // Mark as private
+  res.setPublic();            // Same for everyone: share it despite cookies
   res.setNoCache();           // Disable caching
 
   res.json({ data: '...' });

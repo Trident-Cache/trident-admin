@@ -29,6 +29,10 @@ interface Request extends IncomingMessage {
   cookies?: Record<string, string>;
   session?: unknown;
   user?: unknown;
+  /** Set by express-jwt and similar layers. */
+  auth?: unknown;
+  /** Set by Passport. */
+  isAuthenticated?: () => boolean;
 }
 
 interface Response extends ServerResponse {
@@ -53,8 +57,55 @@ export interface TridentResponse extends Response {
   addTags(...tags: string[]): TridentResponse;
   /** Set cache as private */
   setPrivate(): TridentResponse;
+  /**
+   * Say the response is the same for every visitor, so it may be shared even
+   * though the request carried cookies or credentials (analytics cookies on a
+   * public page, for one). `setPrivate()` and a `Set-Cookie` on the response
+   * still win.
+   */
+  setPublic(): TridentResponse;
   /** Disable caching for this response */
   setNoCache(): TridentResponse;
+}
+
+// =============================================================================
+// Who the response is for
+// =============================================================================
+
+/**
+ * Whether the request identified its sender.
+ *
+ * The response to such a request may have been made for that sender alone,
+ * and the middleware cannot tell. It is not marked `public` unless the route
+ * says so with `setPublic()`: `public, s-maxage` tells Trident, and every
+ * cache between it and the browser, to hand the response to the next visitor.
+ *
+ * Until Trident 1.9.2 only `req.user`, `req.session` and a cookie named `session`
+ * counted, so an app that kept its JWT in a `token` cookie, or took a bearer
+ * token, had `/api/me` marked `public` for an hour.
+ */
+function carriesCredentials(req: Request): boolean {
+  const sent = (name: string): boolean => {
+    const value = req.headers?.[name];
+    const lines = Array.isArray(value) ? value : [value];
+    return lines.some((line) => typeof line === 'string' && line.trim() !== '');
+  };
+  if (sent('authorization') || sent('cookie')) {
+    return true;
+  }
+  if (req.cookies && Object.keys(req.cookies).length > 0) {
+    return true;
+  }
+  if (req.user || req.session || req.auth) {
+    return true;
+  }
+  return typeof req.isAuthenticated === 'function' && req.isAuthenticated() === true;
+}
+
+/** GET and HEAD are the methods whose responses a cache keeps. */
+function isCacheableMethod(req: Request): boolean {
+  const method = (req.method ?? 'GET').toUpperCase();
+  return method === 'GET' || method === 'HEAD';
 }
 
 // =============================================================================
@@ -102,6 +153,7 @@ export function tridentMiddleware(options: MiddlewareOptions = {}) {
     let ttl = defaultTtl;
     let swr = defaultSwr;
     let isPrivate = false;
+    let isPublic = false;
     let noCache = false;
     const tags: string[] = [...defaultTags];
 
@@ -125,6 +177,11 @@ export function tridentMiddleware(options: MiddlewareOptions = {}) {
 
     tridentRes.setPrivate = function (): TridentResponse {
       isPrivate = true;
+      return this;
+    };
+
+    tridentRes.setPublic = function (): TridentResponse {
+      isPublic = true;
       return this;
     };
 
@@ -156,11 +213,22 @@ export function tridentMiddleware(options: MiddlewareOptions = {}) {
         shouldCacheResponse = false;
       }
 
-      // Skip authenticated users if configured
-      if (skipAuthenticated) {
-        if (req.user || req.session || req.cookies?.['session']) {
-          isPrivate = true;
-        }
+      // A request that identified its sender gets a private response, unless
+      // the route said the response is the same for everyone.
+      if (skipAuthenticated && !isPublic && carriesCredentials(req)) {
+        isPrivate = true;
+      }
+
+      // A response that sets a cookie is that visitor's, whatever the route
+      // said about sharing.
+      if (res.getHeader('Set-Cookie')) {
+        isPrivate = true;
+      }
+
+      // Only GET and HEAD responses are given a lifetime. The answer to a
+      // POST is left as the route made it.
+      if (!isCacheableMethod(req)) {
+        shouldCacheResponse = false;
       }
 
       // Skip non-successful responses

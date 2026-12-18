@@ -920,7 +920,12 @@ export interface MiddlewareOptions {
   defaultSwr?: number;
   /** Default cache tags */
   defaultTags?: string[];
-  /** Skip caching for authenticated users */
+  /**
+   * Answer `private` to a request that identified its sender: an
+   * `Authorization` header, any cookie, or `req.user` / `req.session` /
+   * `req.auth` / `req.isAuthenticated()`. Default `true`. A route overrides
+   * it with `res.setPublic()`. With `false` the request is not looked at.
+   */
   skipAuthenticated?: boolean;
   /** Custom function to determine cacheability */
   shouldCache?: (req: Request) => boolean;
